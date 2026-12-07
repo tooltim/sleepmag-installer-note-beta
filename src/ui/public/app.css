@@ -470,8 +470,13 @@ button.ghost {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--card);
+  /* A chip is a <button>: without its own color it took the dark buttons' near-white text
+     (--accent-ink) on this white card, which was close to unreadable. */
+  color: var(--ink);
   font: inherit;
   font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: normal;
   text-align: left;
   cursor: pointer;
 }
