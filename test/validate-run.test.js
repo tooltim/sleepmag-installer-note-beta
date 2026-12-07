@@ -96,6 +96,47 @@ describe('runInstall step order (dry-run)', () => {
     assert.equal(typeof result.opened, 'boolean');
   });
 
+  it('lets the event loop turn between steps, so the browser sees each one live', async () => {
+    // Each step is mostly spawnSync: with only microtasks between steps, SSE writes waited until
+    // the very end and the page jumped from the first step to "done". A tick counter driven by
+    // setImmediate must advance between consecutive "running" events.
+    let ticks = 0;
+    let stop = false;
+    const tick = () => {
+      ticks++;
+      if (!stop) setImmediate(tick);
+    };
+    setImmediate(tick);
+    const ticksAtRunning = [];
+    const logger = createLogger({
+      logPath: path.join(os.tmpdir(), `sleepnet-live-${Date.now()}.log`),
+    });
+    logger.onEvent((e) => {
+      if (e.type === 'step' && e.status === 'running') ticksAtRunning.push(ticks);
+    });
+    try {
+      await runInstall({
+        dryRun: true,
+        promptIfMissing: false,
+        name: 'Ada',
+        email: 'ada@example.com',
+        passphrase: 'secret',
+        assistant: 'none',
+        logger,
+        env: { ...process.env, SLEEPNET_DRY_RUN: '1' },
+      });
+    } finally {
+      stop = true;
+    }
+    assert.equal(ticksAtRunning.length, STEPS.length);
+    for (let i = 1; i < ticksAtRunning.length; i++) {
+      assert.ok(
+        ticksAtRunning[i] > ticksAtRunning[i - 1],
+        `no event-loop turn between ${STEPS[i - 1].id} and ${STEPS[i].id}`,
+      );
+    }
+  });
+
   it('fails validation before any install step when inputs missing', async () => {
     const seen = [];
     const logger = createLogger({

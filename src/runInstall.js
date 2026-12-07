@@ -148,9 +148,14 @@ export async function runInstall(options = {}) {
     async function runStep(stepId, fn) {
       const meta = STEPS.find((s) => s.id === stepId);
       logger.step(stepId, 'running', meta?.label);
+      // The steps are mostly spawnSync and `await` alone only runs microtasks, so the event loop
+      // never turned between steps: the browser saw the first step, then every other one at once
+      // when the install ended. One turn here sends each step (and its log lines) as it happens.
+      await yieldToEventLoop();
       try {
         const result = await fn();
         logger.step(stepId, 'ok', meta?.label);
+        await yieldToEventLoop();
         return result;
       } catch (e) {
         const message = e?.message || String(e);
@@ -322,6 +327,11 @@ export async function runInstall(options = {}) {
     if (ownsLogger) setMessenger(prevMessenger);
     else setMessenger(null);
   }
+}
+
+/** One event-loop turn, so queued socket writes (the UI's live step events) go out. */
+export function yieldToEventLoop() {
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 function decorate(err, step, stepLabel, logPath) {
